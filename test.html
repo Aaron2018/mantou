@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<meta charset="UTF-8"><title>测试</title><pre id="out"></pre>
+<script src="core.js"></script><script src="sensors.js"></script>
+<script>
+const out = [], ok = (name, pass, got) => out.push(`${pass ? "通过" : "失败"}  ${name}${pass ? "" : "：" + JSON.stringify(got)}`);
+const G = { x: 0, y: -6.9, z: -6.9 };
+/* 每秒一次定位、50 次运动数据；acc(秒) 返回手机坐标系的加速度。 */
+function drive(speeds, { acc = () => [0, 0, 0], heading = () => 0, gps = () => true, motion = true } = {}) {
+  const s = Sensors.create(), reads = []; let now = 1e12, lat = 31, km = 0;
+  speeds.forEach((v, i) => {
+    for (let k = 0; k < 50; k++) {
+      now += 20;
+      if (motion) { const [x, y, z] = acc(i, k); s.onMotion({ x, y, z }, { x: x + G.x, y: y + G.y, z: z + G.z }, now); }
+    }
+    lat += v / 111195;
+    if (gps(i)) km += s.onFix({ lat, lon: 121, speed: v, heading: heading(i), accuracy: 8 }, now) / 1000;
+    reads.push(s.read(now));
+  });
+  return { reads, km };
+}
+const max = (r, k) => Math.max(...r.reads.map(x => Math.abs(x.out[k])));
+const flat = n => Array(n).fill(15);
+let r = drive([15, 15, 15, 10.5, 6, 2, 2], { acc: i => i >= 3 && i <= 5 ? [4.5, 0, 0] : [0, 0, 0] });
+ok("真急刹能识别", max(r, "along") > 3.5, max(r, "along"));
+r = drive([15, 15, 13, 11, 9, 9], { acc: i => i >= 2 && i <= 4 ? [2, 0, 0] : [0, 0, 0] });
+ok("普通刹车不算急刹", max(r, "along") < 3.5, max(r, "along"));
+r = drive(flat(10), { acc: (i, k) => [0, k % 2 ? 6 : -6, k % 2 ? 6 : -6] });
+ok("颠簸不算急刹", max(r, "along") < 3.5, max(r, "along"));
+r = drive(flat(10), { acc: i => i === 5 ? [8, 0, 0] : [0, 0, 0] });
+ok("匀速时碰手机不算急刹", max(r, "along") < 3.5, max(r, "along"));
+r = drive([15, 15, 10, 15, 15], {});
+ok("GPS 单次跳变不算急刹", max(r, "along") < 3.5, max(r, "along"));
+r = drive(flat(8), { heading: i => i * 17, acc: () => [0, 3.2, -3.2] });
+ok("急转弯识别为横向", max(r, "lateral") > 3.5 && max(r, "along") < 3.5, [max(r, "lateral"), max(r, "along")]);
+r = drive(flat(101));
+ok("里程约 1.5 公里", Math.abs(r.km - 1.5) < 0.02, r.km);
+r = drive(flat(101), { gps: i => i < 20 || i > 60 });
+ok("隧道丢信号后补回里程", Math.abs(r.km - 1.5) < 0.05, r.km);
+r = drive(flat(30), { gps: i => i < 5, acc: (i, k) => [0, k % 2 ? 0.8 : -0.8, 0] });
+ok("隧道里不当成停车", !r.reads[29].stopped && r.reads[29].out.speed === undefined, r.reads[29]);
+r = drive([...flat(5), ...Array(25).fill(0)], { gps: i => i < 5 });
+ok("地库里静止当成停车", r.reads[29].stopped, r.reads[29]);
+r = drive([0, 0, 0], { motion: false, gps: () => false });
+ok("没有任何传感器时不猜测停车", !r.reads[2].stopped && !r.reads[2].out.moving, r.reads[2]);
+document.getElementById("out").textContent = out.join("\n");
+</script>

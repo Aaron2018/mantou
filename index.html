@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="馒头">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+<title>馒头</title>
+</head>
+<body data-view="home">
+<main>
+  <header class="home"><h1 id="title">馒头</h1><p id="sub"></p></header>
+  <canvas id="lcd" width="480" height="480" role="img" aria-label="馒头的脸"></canvas>
+  <p id="note" role="status"></p>
+  <p id="saveError" class="warn" hidden>存不进手机，行程会丢。请退出无痕浏览，或清理空间。</p>
+
+  <section class="trip">
+    <button id="end" class="big">到了</button>
+    <p id="tripStatus"></p>
+  </section>
+
+  <section class="done">
+    <p>这一趟，它让你觉得：</p>
+    <div class="rates row"></div>
+    <button id="skip" class="plain">这次不评</button>
+  </section>
+
+  <section class="home">
+    <div id="late" class="card"><p>上一趟还没评：</p><div class="rates row"></div></div>
+    <button id="go" class="big">出发</button>
+    <button id="drop" class="plain" hidden>不继续，结束上一趟</button>
+    <p class="hint">固定好手机再出发，页面要一直开着，行驶中不要操作。</p>
+    <p id="install" class="card" hidden>先点 Safari 的分享按钮，选“添加到主屏幕”，以后只从主屏幕图标打开。两个入口的记录是分开存的。</p>
+
+    <div class="card">
+      <button id="check">停车自检</button>
+      <div id="checkBox" hidden>
+        <dl id="checks"></dl>
+        <p class="hint">没声音：关掉静音模式，调高音量；连着车机时，声音可能从车上出来。<br>会熄屏：在“设置 → 显示与亮度 → 自动锁定”里选“永不”，用完记得改回来。</p>
+      </div>
+    </div>
+
+    <div class="card"><h2>验证进度</h2><dl id="progress"></dl><p id="verdict"></p></div>
+    <div class="card"><h2>它记得的事</h2><dl id="mem"></dl></div>
+
+    <details class="card"><summary>设置</summary>
+      <label>名字<input type="text" id="name" maxlength="6"></label>
+      <label>车型<input type="text" id="model" maxlength="24"></label>
+      <label>提车日期<input type="date" id="delivery"></label>
+      <label>车漆颜色<input type="color" id="paint"></label>
+      <h2>性格</h2><div id="persona" class="row"></div>
+      <h2>音效</h2><div id="styles" class="row"></div>
+      <label class="tick"><input type="checkbox" id="sound">启动和到达时出声</label>
+      <label class="tick"><input type="checkbox" id="pack">使用 Q3 台词</label>
+    </details>
+
+    <details class="card"><summary>数据</summary>
+      <p class="hint">行程和评分只存在这台手机里，不上传，也不保存位置坐标。每隔几天导出一次，以防丢失。</p>
+      <button id="export">导出备份</button>
+      <label class="file">从备份恢复<input type="file" id="import" accept=".json,application/json"></label>
+      <button id="wipe" class="plain">清空全部数据</button>
+    </details>
+  </section>
+</main>
+<script src="core.js"></script>
+<script src="voice.js"></script>
+<script src="sensors.js"></script>
+<script src="face.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
