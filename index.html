@@ -27,15 +27,20 @@
     <p id="tripStatus"></p>
   </section>
 
+  <section class="sitting">
+    <p id="sitHint" class="hint">按住它的脸，说出来，或只在心里想。<br>松手，它就咽下去。<br>它听不见，也不录音。<br>什么都不做也可以。</p>
+    <button id="leave" class="plain">走了</button>
+  </section>
+
   <section class="done">
-    <p>这一趟，它让你觉得：</p>
-    <div class="rates row"></div>
-    <button id="skip" class="plain">这次不评</button>
+    <button class="sit big">坐一会儿</button>
+    <button id="skip" class="plain">不坐了</button>
   </section>
 
   <section class="home">
-    <div id="late" class="card"><p>上一趟还没评：</p><div class="rates row"></div></div>
-    <button id="go" class="big">出发</button>
+    <button class="sit big">坐一会儿</button>
+    <p class="hint">停好车再用。在车库里请先熄火。</p>
+    <button id="go">出发</button>
     <button id="drop" class="plain" hidden>不继续，结束上一趟</button>
     <p class="hint">固定好手机再出发，页面要一直开着，行驶中不要操作。</p>
     <p id="install" class="card" hidden>先点 Safari 的分享按钮，选“添加到主屏幕”，以后只从主屏幕图标打开。两个入口的记录是分开存的。</p>
@@ -48,7 +53,6 @@
       </div>
     </div>
 
-    <div class="card"><h2>验证进度</h2><dl id="progress"></dl><p id="verdict"></p></div>
     <div class="card"><h2>它记得的事</h2><dl id="mem"></dl></div>
 
     <details class="card"><summary>设置</summary>
@@ -58,12 +62,12 @@
       <label>车漆颜色<input type="color" id="paint"></label>
       <h2>性格</h2><div id="persona" class="row"></div>
       <h2>音效</h2><div id="styles" class="row"></div>
-      <label class="tick"><input type="checkbox" id="sound">启动和到达时出声</label>
+      <label class="tick"><input type="checkbox" id="sound">出声</label>
       <label class="tick"><input type="checkbox" id="pack">使用 Q3 台词</label>
     </details>
 
     <details class="card"><summary>数据</summary>
-      <p class="hint">行程和评分只存在这台手机里，不上传，也不保存位置坐标。每隔几天导出一次，以防丢失。</p>
+      <p class="hint">记录只存在这台手机里，不上传，也不保存位置坐标。它咽下去的事只记件数。每隔几天导出一次，以防丢失。</p>
       <button id="export">导出备份</button>
       <label class="file">从备份恢复<input type="file" id="import" accept=".json,application/json"></label>
       <button id="wipe" class="plain">清空全部数据</button>
@@ -71,6 +75,7 @@
   </section>
 </main>
 <script src="core.js"></script>
+<script src="sit.js"></script>
 <script src="voice.js"></script>
 <script src="sensors.js"></script>
 <script src="face.js"></script>

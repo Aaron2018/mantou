@@ -10,8 +10,10 @@ p{margin:8px 0}
 canvas{display:block;width:min(72vw,300px);aspect-ratio:1;border-radius:50%;margin:16px auto;touch-action:manipulation}
 #note:empty{display:none}
 .warn{color:#ffb4a4}
-.home,.trip,.done{display:none}
-[data-view=home] .home,[data-view=trip] .trip,[data-view=done] .done{display:block}
+.home,.trip,.done,.sitting{display:none}
+[data-view=home] .home,[data-view=trip] .trip,[data-view=done] .done,[data-view=sit] .sitting{display:block}
+[data-view=sit] #lcd{touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.sitting{min-height:150px}
 button,input,.file{font:inherit;color:inherit;background:#2a3038;border:1px solid #3c4450;border-radius:10px;min-height:48px;padding:10px 12px;width:100%}
 button{cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none}
 button[aria-pressed=true],.big{background:#e8e4da;color:#1b1d20;border-color:#e8e4da}
@@ -31,12 +33,12 @@ input[type=date]{-webkit-appearance:none;appearance:none;text-align:left}
 .file input{position:absolute;inset:0;opacity:0}
 dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:8px 0}
 dt{color:#98a1ac}dd{margin:0;text-align:right}
-[data-view=trip] main,[data-view=done] main{display:flex;flex-direction:column;justify-content:center;max-width:none}
-[data-view=trip] canvas,[data-view=done] canvas{width:min(92vw,62vh);margin:0 auto 20px}
-.trip,.done{width:100%;max-width:440px;margin:0 auto}
+[data-view=trip] main,[data-view=done] main,[data-view=sit] main,[data-view=bye] main{display:flex;flex-direction:column;justify-content:center;max-width:none}
+[data-view=trip] canvas,[data-view=done] canvas,[data-view=sit] canvas,[data-view=bye] canvas{width:min(92vw,62vh);margin:0 auto 20px}
+.trip,.done,.sitting{width:100%;max-width:440px;margin:0 auto}
 .moving .trip{visibility:hidden}
 @media(orientation:landscape) and (max-height:500px){
-  [data-view=trip] main,[data-view=done] main{flex-direction:row;align-items:center;gap:24px;padding-top:8px;padding-bottom:8px}
-  [data-view=trip] canvas,[data-view=done] canvas{width:88vh;margin:0}
-  .trip,.done{flex:1;max-width:260px;margin:0}
+  [data-view=trip] main,[data-view=done] main,[data-view=sit] main,[data-view=bye] main{flex-direction:row;align-items:center;gap:24px;padding-top:8px;padding-bottom:8px}
+  [data-view=trip] canvas,[data-view=done] canvas,[data-view=sit] canvas,[data-view=bye] canvas{width:88vh;margin:0}
+  .trip,.done,.sitting{flex:1;max-width:260px;margin:0}
 }

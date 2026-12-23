@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <meta charset="UTF-8"><title>测试</title><pre id="out"></pre>
-<script src="core.js"></script><script src="sensors.js"></script>
+<script src="core.js"></script><script src="sensors.js"></script><script src="sit.js"></script>
 <script>
 const out = [], ok = (name, pass, got) => out.push(`${pass ? "通过" : "失败"}  ${name}${pass ? "" : "：" + JSON.stringify(got)}`);
 const G = { x: 0, y: -6.9, z: -6.9 };
@@ -42,5 +42,12 @@ r = drive([...flat(5), ...Array(25).fill(0)], { gps: i => i < 5 });
 ok("地库里静止当成停车", r.reads[29].stopped, r.reads[29]);
 r = drive([0, 0, 0], { motion: false, gps: () => false });
 ok("没有任何传感器时不猜测停车", !r.reads[2].stopped && !r.reads[2].out.moving, r.reads[2]);
+const T = 1e12, H = 3600000, ate = Sit.swallow(Sit.newSit(), T);
+ok("刚咽下不会马上打嗝，2 小时后才会", !Sit.digested(ate, T + H) && Sit.digested(ate, T + 2 * H), ate);
+ok("什么都没说就不会打嗝", !Sit.digested(Sit.newSit(), T), 0);
+ok("打嗝后清空，累计件数保留", Sit.release(ate).held === 0 && Sit.release(ate).total === 1, Sit.release(ate));
+const at = (v, ms) => Sit.look(ate, { touchAt: T, holdAt: 0, ateAt: 0, text: "", textAt: 0, ...v }, T + ms);
+ok("没人碰会慢慢睡着", ["calm", "soft", "sleepy", "asleep"].join() === [0, 60000, 120000, 300000].map(ms => at({}, ms).mood).join(), 0);
+ok("睡着时按住会醒来张嘴", at({ holdAt: T + 300000 }, 302000).mouth === 1, at({ holdAt: T + 300000 }, 302000));
 document.getElementById("out").textContent = out.join("\n");
 </script>

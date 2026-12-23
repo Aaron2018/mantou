@@ -8,9 +8,10 @@ const MOODS = {
   excited: { w: 38, h: 54, top: 0, tilt: 0, bottom: 0, look: 0, blush: 0.7 },
   dizzy: { w: 32, h: 34, top: 0.12, tilt: -0.25, bottom: 0.12, look: 0, blush: 0.1 },
   happy: { w: 38, h: 44, top: 0, tilt: 0, bottom: 0.55, look: 0, blush: 0.9 },
+  asleep: { w: 36, h: 5, top: 0, tilt: 0, bottom: 0, look: 0, blush: 0.35 },
   soft: { w: 34, h: 40, top: 0.2, tilt: -0.12, bottom: 0.15, look: 0, blush: 0.6 }
 };
-let hopAt = -1, face = { ...MOODS.calm, y: 112, text: 0, dim: 0 }, shown = "", blinkAt = 2, dt = 0;
+let hopAt = -1, face = { ...MOODS.calm, y: 112, text: 0, dim: 0, mouth: 0, chew: 0, full: 0, sit: 0 }, shown = "", blinkAt = 2, dt = 0;
 
 function luminance(hex) {
   const n = parseInt(hex.slice(1), 16);
@@ -42,11 +43,16 @@ function eye(x, y, side, blink, ink, skin) {
 function draw(f, time, cfg, frameSec) {
   dt = frameSec;
   const target = MOODS[f.mood], hasText = !!f.text, hour = new Date(f.now).getHours();
-  const night = hour >= 19 || hour < 6, ease = 1 - Math.exp(-dt * (f.phase === "drive" ? 3 : 7));
+  const sit = f.phase === "sit", quick = 1 - Math.exp(-dt * 9), slow = 1 - Math.exp(-dt * 1.5);
+  const night = hour >= 19 || hour < 6, ease = 1 - Math.exp(-dt * (f.phase === "drive" ? 3 : sit && !hasText && !f.mouth && !f.chew ? 1.2 : 7));
   for (const k in target) face[k] += (target[k] - face[k]) * ease;
   face.y += ((hasText ? 76 : 112) - face.y) * ease;
   face.text += ((hasText ? 1 : 0) - face.text) * ease;
-  face.dim += ((night ? 0.36 : f.phase === "drive" ? 0.15 : 0) - face.dim) * ease;
+  face.dim += ((night ? 0.36 : sit ? 0.28 : f.phase === "drive" ? 0.15 : 0) - face.dim) * ease;
+  face.mouth += ((f.mouth || 0) - face.mouth) * quick;
+  face.chew += ((f.chew || 0) - face.chew) * quick;
+  face.full += ((f.full || 0) - face.full) * quick;
+  face.sit += ((sit ? 1 : 0) - face.sit) * slow;
   if (hasText) shown = f.text;
 
   const light = luminance(cfg.paint) > 0.45, ink = light ? "#22252b" : "#f4f3ef";
@@ -54,14 +60,20 @@ function draw(f, time, cfg, frameSec) {
   ctx.fillStyle = cfg.paint; ctx.fillRect(0, 0, 240, 240);
 
   if (time > blinkAt + 0.16) blinkAt = time + 3 + Math.random() * 4;
-  const blink = time > blinkAt ? 0.1 : 1, breathe = Math.sin(time * 1.6) * 1.5;
+  const blink = time > blinkAt ? 0.1 : 1, breathe = Math.sin(time * 1.6) * 1.5 * (1 - face.sit) + Math.sin(time * 1.05) * 5 * face.sit;
   const since = time - hopAt, hop = since > 0 && since < 0.5 ? Math.abs(Math.sin(since * 4 * Math.PI)) * 7 * (1 - since * 2) : 0;
   const wobble = f.mood === "dizzy" ? Math.sin(time * 2.2) * 5 : 0;
   const x = 120 + face.look + wobble, y = face.y + breathe - hop;
   eye(x - 36, y + wobble / 2, 1, blink, ink, cfg.paint);
   eye(x + 36, y - wobble / 2, -1, blink, ink, cfg.paint);
-  ctx.globalAlpha = face.blush * 0.75; ctx.fillStyle = "#f08c7a";
-  for (const s of [-1, 1]) { ctx.beginPath(); ctx.roundRect(x + s * 66 - 11, y + 22, 22, 9, 4.5); ctx.fill(); }
+  const munch = Math.sin(time * 11) * face.chew, bw = 22 + face.full * 16, bh = 9 + face.full * 13 + munch * 2;
+  ctx.globalAlpha = Math.min(1, face.blush + face.full * 0.3) * 0.75; ctx.fillStyle = "#f08c7a";
+  for (const s of [-1, 1]) { ctx.beginPath(); ctx.roundRect(x + s * 66 - bw / 2, y + 26.5 - bh / 2, bw, bh, bh / 2); ctx.fill(); }
+  const mouth = Math.min(1, Math.max(face.mouth, face.chew) * 3);
+  if (mouth > 0.02) {
+    ctx.globalAlpha = mouth; ctx.fillStyle = ink;
+    ctx.beginPath(); ctx.ellipse(x + munch * 3, y + 44, 9 + face.mouth * 13, 2.5 + face.mouth * 20 + face.chew * (1.5 + munch), 0, 0, Math.PI * 2); ctx.fill();
+  }
   ctx.globalAlpha = 1;
 
   if (face.text > 0.02) {

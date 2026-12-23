@@ -1,10 +1,8 @@
 const $ = id => document.getElementById(id);
 const KEY = "mantou.v1", HOUR = 3600000;
-const LIMITS = { textMs: 8000, stopMs: 5 * 60000, waitMs: 15 * 60000, gapMs: 30 * 60000, coldMs: 6 * HOUR };
-const GOAL = { days: 7, trips: 10 };
+const LIMITS = { textMs: 8000, stopMs: 5 * 60000, waitMs: 15 * 60000, gapMs: 30 * 60000, coldMs: 6 * HOUR, sitAwakeMs: 10 * 60000 };
 const DEFAULTS = { name: "馒头", model: "奥迪 Q3 35 TFSI（2024）", paint: "#f4f3ef", delivery: "", persona: "tsundere", pack: "q3", sound: true, voice: "chirp" };
 const PERSONAS = { tsundere: "傲娇", gentle: "温柔", quiet: "话少" };
-const RATES = { like: "喜欢", meh: "无感", annoy: "烦" };
 
 /* 只保留认识的、类型正确的字段，导入的文件也走这里。 */
 function normalize(raw) {
@@ -19,10 +17,10 @@ function normalize(raw) {
   if (!/^#[0-9a-f]{6}$/i.test(cfg.paint)) cfg.paint = DEFAULTS.paint;
   memory.lastParkedAt = r.memory && Number.isFinite(r.memory.lastParkedAt) ? r.memory.lastParkedAt : null;
   const trips = (Array.isArray(r.trips) ? r.trips : []).filter(t => t && Number.isFinite(t.start) && Number.isFinite(t.end))
-    .map(t => ({ ...pick({ start: 0, end: 0, min: 0, km: 0, harsh: 0, gapSec: 0, wakeLine: "", endLine: "" }, t), rating: RATES[t.rating] ? t.rating : null }));
+    .map(t => pick({ start: 0, end: 0, min: 0, km: 0, harsh: 0, gapSec: 0, wakeLine: "", endLine: "" }, t));
   const a = r.active, active = a && a.t && Number.isFinite(a.t.sec) && Number.isFinite(a.last) && a.t.m ? a : null;
   if (active && active.t.moodAt === null) active.t.moodAt = -Infinity;
-  return { cfg, memory, trips, active };
+  return { cfg, memory, trips, active, sit: pick(Sit.newSit(), r.sit) };
 }
 
 let store;
@@ -76,7 +74,7 @@ async function keepAwake() {
   try {
     if (!wakeLock || wakeLock.released) wakeLock = await navigator.wakeLock.request("screen");
     lockError = "";
-    if (view !== "trip" && !checking) letSleep();
+    if (view !== "trip" && view !== "sit" && !checking) letSleep();
   } catch { lockError = "屏幕常亮没有生效"; }
 }
 function letSleep() { if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; } }
@@ -100,7 +98,13 @@ function begin(now) {
   const m = store.memory, month = new Date(now).getMonth() + 1;
   const parked = m.lastParkedAt === null ? 0 : now - m.lastParkedAt;
   const likelyCold = parked >= LIMITS.coldMs && (month >= 11 || month <= 3);
-  store.active = { t: Core.startTrip(m, store.cfg, now, { likelyCold }), start: now, last: now, km: 0, stopAt: 0, gapSec: 0 };
+  const t = Core.startTrip(m, store.cfg, now, { likelyCold });
+  /* 只顶替普通出发和冷启动的话，周年、记仇等留给它们自己说。 */
+  if (["huh", "yawn"].includes(t.sound.name) && Sit.digested(store.sit, now)) {
+    t.line = Sit.line(store.cfg.persona, "back", store.sit.total); t.sound = { name: "burp", gain: 1 };
+    t.mood = t.wakeMood = "soft"; store.sit = Sit.release(store.sit);
+  }
+  store.active = { t, start: now, last: now, km: 0, stopAt: 0, gapSec: 0 };
 }
 function tick(now) {
   const a = store.active;
@@ -138,17 +142,47 @@ function finish(now) {
   }
   store.memory = end.memory;
   store.trips.push({ start: a.start, end: now, min: Math.round(a.t.sec / 60), km: Math.round(a.km * 10) / 10,
-    harsh: a.t.harsh, gapSec: a.gapSec, wakeLine: a.t.line, endLine: end.line, rating: null });
+    harsh: a.t.harsh, gapSec: a.gapSec, wakeLine: a.t.line, endLine: end.line });
   view = "done"; shown = { mood: end.mood, text: end.line, phase: "arrive" };
   save(); paint();
   if (audio) audio.resume().then(() => speak(end.sound), () => {});
 }
-function rate(value) {
-  const t = store.trips[store.trips.length - 1];
-  if (t) t.rating = value;
-  view = "home"; shown = { mood: value === "like" ? "happy" : "calm", text: "", phase: "wake" };
-  save(); paint();
+/* —— 坐一会儿 —— */
+let sit = null, byeTimer;
+function startSit() {
+  stopCheck(); unlock(); clearTimeout(byeTimer);
+  if (store.active) finish(store.active.last);
+  const now = Date.now(), back = Sit.digested(store.sit, now);
+  sit = { startAt: now, touchAt: now, holdAt: 0, ateAt: 0, ate: 0, textAt: now, text: back ? Sit.line(store.cfg.persona, "back", store.sit.total) : "" };
+  if (back) store.sit = Sit.release(store.sit);
+  store.sit.count++;
+  view = "sit"; save(); paint(); keepAwake();
+  if (back) setTimeout(() => speak({ name: "burp", gain: 0.7 }), 500);
 }
+function hold(e) {
+  if (view !== "sit" || !e.isPrimary) return;
+  e.preventDefault(); unlock();
+  $("lcd").setPointerCapture(e.pointerId);
+  Object.assign(sit, { holdAt: Date.now(), touchAt: Date.now(), text: "" });
+}
+function letGo(e) {
+  if (view !== "sit" || !sit.holdAt || !e.isPrimary) return;
+  const now = Date.now(), long = now - sit.holdAt >= Sit.RULES.holdMs;
+  sit.holdAt = 0; sit.touchAt = now;
+  if (!long) { Face.hop(performance.now() / 1000); return; }
+  sit.ateAt = now; sit.ate++;
+  store.sit = Sit.swallow(store.sit, now);
+  $("sitHint").hidden = true;
+  save(); speak({ name: "gulp", gain: 0.7 });
+}
+function leave() {
+  const text = Sit.line(store.cfg.persona, sit.ate ? "held" : "quiet", store.sit.count);
+  view = "bye"; letSleep(); unlock().then(() => speak({ name: "soft", gain: 0.7 }));
+  Object.assign(sit, { holdAt: 0, ateAt: 0, text, textAt: Date.now() });
+  paint();
+  byeTimer = setTimeout(home, Sit.RULES.lineMs);
+}
+function home() { view = "home"; shown = { mood: "calm", text: "", phase: "wake" }; paint(); }
 
 /* —— 界面 —— */
 let noteTimer;
@@ -157,30 +191,19 @@ function rows(el, list) {
   el.replaceChildren(...list.flatMap(([k, v]) => [
     Object.assign(document.createElement("dt"), { textContent: k }), Object.assign(document.createElement("dd"), { textContent: v })]));
 }
-function progress(trips) {
-  const days = new Set(trips.map(t => new Date(t.start).toDateString())).size;
-  const count = k => trips.filter(t => t.rating === k).length, like = count("like"), annoy = count("annoy");
-  const rated = like + annoy + count("meh");
-  let verdict = `还差 ${Math.max(0, GOAL.days - days)} 天、${Math.max(0, GOAL.trips - rated)} 趟评分`;
-  if (annoy > 2) verdict = "烦的次数超过 2 次，先查原因，别买硬件";
-  else if (days >= GOAL.days && rated >= GOAL.trips) verdict = like * 2 >= rated ? "数字达标。最后问自己：还想主动打开它吗？" : "喜欢不到一半，先改，别买硬件";
-  return { days, rated, like, annoy, meh: rated - like - annoy, verdict };
-}
 function paint() {
   document.body.dataset.view = view;
   document.body.classList.remove("moving");
-  const { cfg, memory: m, trips, active } = store, p = progress(trips), last = trips[trips.length - 1];
+  const { cfg, memory: m, active } = store;
   document.title = cfg.name || "馒头";
   $("title").textContent = cfg.name || "馒头";
   $("sub").textContent = cfg.model ? `住在${cfg.model}里` : "";
   $("go").textContent = active ? "继续这趟" : "出发";
   $("drop").hidden = !active;
-  $("late").hidden = !(view === "home" && last && !last.rating && !active);
-  rows($("progress"), [["用了几天", `${p.days} / ${GOAL.days}`], ["评分的行程", `${p.rated} / ${GOAL.trips}`],
-    ["喜欢 / 无感 / 烦", `${p.like} / ${p.meh} / ${p.annoy}`]]);
-  $("verdict").textContent = p.verdict;
+  if (view === "sit") $("sitHint").hidden = store.sit.total > 2;
   rows($("mem"), [["一起出发", `${m.trips} 次`], ["总路程", `${Math.round(m.totalKm)} 公里`], ["最长旅程", `${Math.round(m.longestKm)} 公里`],
-    ["深夜到达", `${m.lateNights} 次`], ["正在记仇", m.grudge ? "是" : "没有"]]);
+    ["深夜到达", `${m.lateNights} 次`], ["正在记仇", m.grudge ? "是" : "没有"],
+    ["一起坐过", `${store.sit.count} 次`], ["替你咽下", `${store.sit.total} 件`]]);
   for (const b of document.querySelectorAll("[data-set]")) b.setAttribute("aria-pressed", String(cfg[b.dataset.set] === b.dataset.value));
   $("pack").checked = !!cfg.pack; $("sound").checked = cfg.sound;
 }
@@ -243,25 +266,32 @@ function choices(id, key, options, after) {
 const sample = () => unlock().then(() => speak({ name: "happy", gain: 1 }, true));
 choices("persona", "persona", PERSONAS, sample);
 choices("styles", "voice", Voice.STYLES, sample);
-for (const box of document.querySelectorAll(".rates")) for (const [value, label] of Object.entries(RATES))
-  box.append(Object.assign(document.createElement("button"), { type: "button", textContent: label, onclick: () => rate(value) }));
+for (const b of document.querySelectorAll(".sit")) b.onclick = startSit;
+$("leave").onclick = leave;
+$("lcd").addEventListener("pointerdown", hold);
+$("lcd").addEventListener("pointerup", letGo);
+$("lcd").addEventListener("pointercancel", () => { if (sit) sit.holdAt = 0; });
+$("lcd").addEventListener("contextmenu", e => { if (view === "sit") e.preventDefault(); });
+/* iOS 长按会弹出放大镜，只能在 touchstart 里拦。 */
+$("lcd").addEventListener("touchstart", e => { if (view === "sit") e.preventDefault(); }, { passive: false });
 for (const k of ["name", "model", "paint", "delivery"]) $(k).oninput = e => set({ [k]: e.target.value });
 $("pack").onchange = e => set({ pack: e.target.checked ? "q3" : "" });
 $("sound").onchange = e => set({ sound: e.target.checked });
 $("go").onclick = go;
 $("drop").onclick = () => finish(store.active.last);
 $("end").onclick = () => { unlock(); finish(Date.now()); };
-$("skip").onclick = () => rate(null);
+$("skip").onclick = home;
 $("check").onclick = () => checking ? stopCheck() : check();
 $("export").onclick = exportData;
 $("import").onchange = e => { if (e.target.files[0]) importData(e.target.files[0]); e.target.value = ""; };
 $("wipe").onclick = () => {
-  if (!confirm("清空所有行程、评分和设置？无法恢复，建议先导出。")) return;
+  if (!confirm("清空所有记录和设置？无法恢复，建议先导出。")) return;
   store = normalize(null); save(); fillForm(); paint();
 };
 $("lcd").onclick = () => { if (view === "trip") { revealUntil = Date.now() + 6000; document.body.classList.remove("moving"); } };
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) { if (view === "trip") save(); stopCheck(); return; }
+  if (document.hidden) { if (view === "trip") save(); if (sit) sit.holdAt = 0; stopCheck(); return; }
+  if (view === "sit") { if (Date.now() - sit.startAt < LIMITS.sitAwakeMs) keepAwake(); if (audio) audio.resume().catch(() => {}); }
   if (view === "trip") { tick(Date.now()); if (view === "trip") { watch(); keepAwake(); if (audio) audio.resume().catch(() => {}); } }
 });
 
@@ -272,9 +302,14 @@ if ("serviceWorker" in navigator && location.protocol === "https:") navigator.se
 
 fillForm();
 if (store.active && Date.now() - store.active.last > LIMITS.gapMs) finish(store.active.last); else paint();
-setInterval(() => { tick(Date.now()); paintCheck(); }, 1000);
+setInterval(() => {
+  tick(Date.now()); paintCheck();
+  /* 10 分钟后不再拦着熄屏。 */
+  if (view === "sit" && Date.now() - sit.startAt > LIMITS.sitAwakeMs) letSleep();
+}, 1000);
 let prev = performance.now();
 requestAnimationFrame(function loop(now) {
+  if (view === "sit" || view === "bye") shown = Sit.look(store.sit, sit, Date.now());
   Face.draw({ ...shown, now: Date.now() }, now / 1000, store.cfg, Math.min(0.1, Math.max(0, (now - prev) / 1000)));
   prev = now; requestAnimationFrame(loop);
 });
